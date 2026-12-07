@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_session.dart';
 import '../data/formatters.dart';
 import '../data/mock_network.dart';
 import '../data/user_profile.dart';
@@ -236,9 +236,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Тап мимо диалога и системное «Назад» дают null — это тоже не выход.
     // Пока диалог был открыт, экран мог исчезнуть, поэтому проверяем mounted.
     if (ok == true && context.mounted) {
-      // go заменяет весь стек, вместе с оболочкой вкладок: «Назад» с входа
-      // не вернёт в приложение, а новый вход начнёт вкладки с корней.
-      context.go('/login');
+      // Сессия стирает JWT, роутер слушает её и сам заменяет весь стек
+      // вместе с оболочкой вкладок на вход: «Назад» не вернёт в приложение,
+      // а новый вход начнёт вкладки с корней.
+      await context.read<AuthSession>().logout();
     }
   }
 }

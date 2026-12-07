@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'auth/auth_repository.dart';
+import 'auth/auth_session.dart';
+import 'auth/token_store.dart';
+import 'data/api/api_client.dart';
+import 'data/api/api_config.dart';
 import 'data/exercise_repository.dart';
 import 'data/mock_exercise_repository.dart';
 import 'data/mock_network.dart';
@@ -16,25 +22,47 @@ import 'router.dart';
 import 'theme.dart';
 
 /// Корень композиции: ЗДЕСЬ (и только здесь) выбирается источник данных.
-/// На L5 mock-реализации заменятся http-реализациями тех же интерфейсов.
-void main() {
+/// Асинхронный старт: до первого кадра читается сохранённый JWT, чтобы
+/// сразу открыть вход или каталог, без мигания чужого экрана.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = PrefsTokenStore(await SharedPreferences.getInstance());
+
+  final api = ApiClient(baseUrl: apiBaseUrl);
+  final session = AuthSession(
+    store: store,
+    repository: HttpAuthRepository(api),
+    // Сохранённый JWT принимается как есть. Если сервер его уже не
+    // признаёт, первый же запрос получит 401 и вернёт на вход.
+    token: await store.read(),
+  );
+  // Клиент берёт токен из сессии и сообщает ей о 401.
+  api.credentials = session;
+
   final network = MockNetwork();
   runApp(
     FitTrackProviders(
+      session: session,
       network: network,
       workouts: MockWorkoutRepository(network),
       exercises: MockExerciseRepository(network),
       profile: MockProfileRepository(network),
-      child: const FitTrackApp(),
+      child: FitTrackApp(router: createRouter(session: session)),
     ),
   );
 }
 
-/// Модели над роутером: их видят все экраны всех вкладок.
+/// Сессия и модели над роутером: их видят все экраны всех вкладок.
 /// Repositories приходят готовыми — тесты подставляют свои экземпляры.
-class FitTrackProviders extends StatelessWidget {
+///
+/// Модели живут ровно одну сессию: при входе, выходе или 401 создаётся
+/// новый набор, а старый уничтожается. Так данные прежнего аккаунта не
+/// показываются следующему, а поздние ответы старых запросов попадают в
+/// уничтоженную модель и тихо отбрасываются (SafeNotifier).
+class FitTrackProviders extends StatefulWidget {
   const FitTrackProviders({
     super.key,
+    required this.session,
     required this.network,
     required this.workouts,
     required this.exercises,
@@ -42,7 +70,10 @@ class FitTrackProviders extends StatelessWidget {
     required this.child,
   });
 
-  /// Леса демонстрации аварии (выключатель в профиле) — исчезнут на L5.
+  final AuthSession session;
+
+  /// Леса демонстрации аварии (выключатель в профиле) — исчезнут вместе
+  /// с mock-данными.
   final MockNetwork network;
   final WorkoutRepository workouts;
   final ExerciseRepository exercises;
@@ -50,29 +81,93 @@ class FitTrackProviders extends StatelessWidget {
   final Widget child;
 
   @override
+  State<FitTrackProviders> createState() => _FitTrackProvidersState();
+}
+
+/// Модели одной сессии.
+class _SessionModels {
+  _SessionModels(this.workouts, this.exercises, this.profile);
+
+  final WorkoutsModel workouts;
+  final ExercisesModel exercises;
+  final ProfileModel profile;
+
+  void load() {
+    workouts.load();
+    exercises.load();
+    profile.load();
+  }
+
+  void dispose() {
+    workouts.dispose();
+    exercises.dispose();
+    profile.dispose();
+  }
+}
+
+class _FitTrackProvidersState extends State<FitTrackProviders> {
+  late _SessionModels _models;
+  String? _token;
+
+  @override
+  void initState() {
+    super.initState();
+    _token = widget.session.token;
+    _models = _createModels();
+    widget.session.addListener(_onSessionChanged);
+  }
+
+  _SessionModels _createModels() {
+    final models = _SessionModels(
+      WorkoutsModel(widget.workouts),
+      ExercisesModel(widget.exercises),
+      ProfileModel(widget.profile),
+    );
+    // Без токена грузить нечего: сервер ответил бы 401.
+    if (widget.session.isSignedIn) models.load();
+    return models;
+  }
+
+  void _onSessionChanged() {
+    final token = widget.session.token;
+    // Сессия извещает и о смене пояснения на входе — модели это не касается.
+    if (token == _token) return;
+    _token = token;
+    final old = _models;
+    setState(() => _models = _createModels());
+    // Экраны отпишутся от старых моделей при перестройке этого кадра;
+    // уничтожаем их после неё.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSessionChanged);
+    _models.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        // Не ChangeNotifier и живёт всё приложение, поэтому .value.
-        Provider<MockNetwork>.value(value: network),
-        // Модели — фабрикой create: Provider создаёт их сам и сам вызовет
-        // dispose; каскад ..load() начинает первую загрузку сразу.
-        ChangeNotifierProvider(create: (_) => WorkoutsModel(workouts)..load()),
-        ChangeNotifierProvider(
-          create: (_) => ExercisesModel(exercises)..load(),
-        ),
-        ChangeNotifierProvider(create: (_) => ProfileModel(profile)..load()),
+        // .value: сессию и модели создаёт и уничтожает этот State, а не
+        // Provider; при смене сессии подписанные экраны получат новые.
+        ChangeNotifierProvider<AuthSession>.value(value: widget.session),
+        Provider<MockNetwork>.value(value: widget.network),
+        ChangeNotifierProvider<WorkoutsModel>.value(value: _models.workouts),
+        ChangeNotifierProvider<ExercisesModel>.value(value: _models.exercises),
+        ChangeNotifierProvider<ProfileModel>.value(value: _models.profile),
       ],
-      child: child,
+      child: widget.child,
     );
   }
 }
 
 class FitTrackApp extends StatelessWidget {
-  /// [router] передают только тесты; приложение использует общий [appRouter].
-  const FitTrackApp({super.key, this.router});
+  const FitTrackApp({super.key, required this.router});
 
-  final GoRouter? router;
+  final GoRouter router;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +175,7 @@ class FitTrackApp extends StatelessWidget {
       title: 'FitTrack',
       debugShowCheckedModeBanner: false,
       theme: buildFitTrackTheme(),
-      routerConfig: router ?? appRouter,
+      routerConfig: router,
     );
   }
 }

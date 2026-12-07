@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fittrack/screens/home_shell.dart';
 import 'package:fittrack/screens/login_screen.dart';
 import 'package:flutter/material.dart';
@@ -117,7 +119,7 @@ void main() {
     expect(currentPath(router), '/exercises');
   });
 
-  // Аккаунтов нет: подходит любая пара, прошедшая проверку формата.
+  // Fake-сервер принимает любую пару, прошедшую проверку формата.
   for (final (email, password) in [
     ('student@example.com', 'secret1'),
     ('  ivan.petrov@utm.md ', 'другой пароль 2026'),
@@ -183,17 +185,124 @@ void main() {
     expect(currentPath(router), '/exercises');
   });
 
-  testWidgets('регистрация: SnackBar «пока недоступна», экран не меняется', (
+  group('validateRegisterName', () {
+    test('пусто и пробелы — «Введите имя»; до 80 символов', () {
+      expect(validateRegisterName(null), 'Введите имя');
+      expect(validateRegisterName('   '), 'Введите имя');
+      expect(validateRegisterName('Анна'), isNull);
+      expect(validateRegisterName('а' * 80), isNull);
+      expect(validateRegisterName('а' * 81), isNotNull);
+    });
+  });
+
+  testWidgets('регистрация: поле имени, e-mail и пароль сохраняются', (
     tester,
   ) async {
-    final router = await pumpApp(tester);
+    final backend = TestBackend(signedIn: false);
+    final router = await pumpApp(tester, backend: backend);
+    await tester.enterText(_field('E-mail'), 'new@example.com');
+    await tester.enterText(_field('Пароль'), 'secret1');
 
     await tester.tap(find.text('Нет аккаунта? Зарегистрируйтесь'));
     await tester.pump();
+    expect(_field('Имя'), findsOneWidget);
+    expect(find.text('new@example.com'), findsOneWidget);
 
-    expect(find.text('Регистрация пока недоступна'), findsOneWidget);
+    // Без имени регистрация не отправляется.
+    await tester.tap(find.widgetWithText(FilledButton, 'Зарегистрироваться'));
+    await tester.pumpAndSettle();
+    expect(find.text('Введите имя'), findsOneWidget);
+    expect(backend.auth.calls, 0);
+
+    await tester.enterText(_field('Имя'), 'Анна');
+    await tester.tap(find.widgetWithText(FilledButton, 'Зарегистрироваться'));
+    await tester.pumpAndSettle();
+    expect(currentPath(router), '/exercises');
+    expect(backend.auth.accounts, {'new@example.com': 'secret1'});
+    // На устройстве остаётся только токен.
+    expect(backend.tokens.value, startsWith('token-'));
+  });
+
+  testWidgets('занятый e-mail: русское сообщение, остаёмся на форме', (
+    tester,
+  ) async {
+    final backend = TestBackend(signedIn: false);
+    backend.auth.accounts['taken@example.com'] = 'secret1';
+    final router = await pumpApp(tester, backend: backend);
+
+    await tester.tap(find.text('Нет аккаунта? Зарегистрируйтесь'));
+    await tester.pump();
+    await tester.enterText(_field('Имя'), 'Анна');
+    await logInFields(tester, email: 'taken@example.com', password: 'secret1');
+    await tester.tap(find.widgetWithText(FilledButton, 'Зарегистрироваться'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Этот e-mail уже зарегистрирован. Войдите или укажите другой'),
+      findsOneWidget,
+    );
     expect(currentPath(router), '/login');
-    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(backend.tokens.value, isNull);
+  });
+
+  testWidgets('неверный пароль: сообщение, пароль на экране не повторяется', (
+    tester,
+  ) async {
+    final backend = TestBackend(signedIn: false);
+    backend.auth.accounts['student@example.com'] = 'secret1';
+    final router = await pumpApp(tester, backend: backend);
+
+    await logIn(tester, password: 'wrong-secret');
+
+    expect(find.text('Неверный e-mail или пароль'), findsOneWidget);
+    // Пароль есть только в скрытом поле ввода, ни в одной надписи.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Text && (w.data ?? '').contains('wrong-secret'),
+      ),
+      findsNothing,
+    );
+    expect(currentPath(router), '/login');
+  });
+
+  testWidgets('пока запрос в пути: кнопка выключена, второй запрос не уходит', (
+    tester,
+  ) async {
+    final backend = TestBackend(signedIn: false);
+    backend.auth.gate = Completer<void>();
+    final router = await pumpApp(tester, backend: backend);
+
+    await logInFields(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNull);
+    // Enter в поле пароля во время запроса тоже ничего не отправляет.
+    await tester.showKeyboard(_field('Пароль'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(backend.auth.calls, 1);
+
+    backend.auth.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(currentPath(router), '/exercises');
+  });
+
+  testWidgets('ошибка сети при входе видна, повторная попытка проходит', (
+    tester,
+  ) async {
+    final backend = TestBackend(signedIn: false);
+    backend.auth.forcedError = 'Нет связи с сервером';
+    final router = await pumpApp(tester, backend: backend);
+
+    await logIn(tester);
+    expect(find.text('Нет связи с сервером'), findsOneWidget);
+
+    backend.auth.forcedError = null;
+    await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
+    await tester.pumpAndSettle();
+    expect(currentPath(router), '/exercises');
   });
 
   testWidgets('узкий экран с клавиатурой: ошибки без overflow', (tester) async {

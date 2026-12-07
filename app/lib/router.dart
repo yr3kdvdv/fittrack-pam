@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import 'auth/auth_session.dart';
 import 'screens/exercise_detail_screen.dart';
 import 'screens/exercises_screen.dart';
 import 'screens/home_shell.dart';
@@ -9,15 +10,29 @@ import 'screens/stats_screen.dart';
 import 'screens/workout_edit_screen.dart';
 import 'screens/workouts_screen.dart';
 
-/// Единственный роутер приложения. Создаётся один раз при первом обращении,
-/// а не в build: иначе каждая перестройка FitTrackApp сбрасывала бы стек.
-final appRouter = createRouter();
-
-/// Фабрика карты маршрутов. Отдельный экземпляр нужен тестам, чтобы каждый
-/// тест начинал с чистого стека и мог сразу открыть любой адрес.
-GoRouter createRouter({String initialLocation = '/login'}) {
+/// Фабрика карты маршрутов. Приложение создаёт роутер один раз в main
+/// (а не в build: иначе каждая перестройка сбрасывала бы стек); тесты —
+/// свой экземпляр, чтобы начинать с чистого стека и любого адреса.
+///
+/// Роутер слушает [session]: вход, выход и 401 сразу пересчитывают
+/// redirect, поэтому ни экранам, ни repositories не нужно знать о навигации.
+GoRouter createRouter({
+  required AuthSession session,
+  String initialLocation = '/login',
+}) {
   return GoRouter(
     initialLocation: initialLocation,
+    refreshListenable: session,
+    redirect: (context, state) {
+      final atLogin = state.matchedLocation == '/login';
+      // Без токена открыт только вход: защищённый адрес ведёт на него.
+      if (!session.isSignedIn) return atLogin ? null : '/login';
+      // С токеном вход не нужен: после входа или при старте с сохранённым
+      // JWT — в каталог. Возврат на вход «Назад» невозможен: redirect
+      // заменяет адрес, а не добавляет его в стек.
+      if (atLogin) return '/exercises';
+      return null;
+    },
     routes: [
       // Вход вне оболочки: на нём нет нижней панели.
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
@@ -36,7 +51,7 @@ GoRouter createRouter({String initialLocation = '/login'}) {
                 routes: [
                   GoRoute(
                     path: ':id',
-                    // В адресе только id; экран сам находит упражнение в mock.
+                    // В адресе только id; экран сам находит упражнение в модели.
                     builder: (context, state) => ExerciseDetailScreen(
                       exerciseId: state.pathParameters['id']!,
                     ),
