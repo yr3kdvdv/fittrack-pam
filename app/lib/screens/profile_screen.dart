@@ -133,7 +133,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final initials = user.fullName.split(' ').map((part) => part[0]).join();
+    // Имя вводит пользователь: двойной пробел дал бы пустую часть, и part[0]
+    // упал бы. Берём до двух непустых частей.
+    final initials = user.fullName
+        .split(' ')
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
+    // Только поля, которые реально известны: сервер L5 отдаёт имя и e-mail.
+    final personal = [
+      if (user.age case final age?)
+        _InfoTile(
+          icon: Icons.cake_outlined,
+          label: 'Возраст',
+          value: '$age год',
+        ),
+      if (user.heightCm case final height?)
+        _InfoTile(icon: Icons.height, label: 'Рост', value: '$height см'),
+      if (user.weightKg case final weight?)
+        _InfoTile(
+          icon: Icons.monitor_weight_outlined,
+          label: 'Вес',
+          value: '${weight.toString().replaceAll('.', ',')} кг',
+        ),
+      if (user.goal case final goal?)
+        _InfoTile(icon: Icons.flag_outlined, label: 'Цель', value: goal),
+      if (user.weeklyTarget case final target?)
+        _InfoTile(
+          icon: Icons.repeat,
+          label: 'План',
+          value: 'Тренировок в неделю: $target',
+        ),
+    ];
     return [
       Center(
         child: CircleAvatar(
@@ -172,35 +204,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       const SectionTitle('Личные данные', icon: Icons.badge_outlined),
       Card(
-        child: Column(
-          children: [
-            _InfoTile(
-              icon: Icons.cake_outlined,
-              label: 'Возраст',
-              value: '${user.age} год',
-            ),
-            _InfoTile(
-              icon: Icons.height,
-              label: 'Рост',
-              value: '${user.heightCm} см',
-            ),
-            _InfoTile(
-              icon: Icons.monitor_weight_outlined,
-              label: 'Вес',
-              value: '${user.weightKg.toString().replaceAll('.', ',')} кг',
-            ),
-            _InfoTile(
-              icon: Icons.flag_outlined,
-              label: 'Цель',
-              value: user.goal,
-            ),
-            _InfoTile(
-              icon: Icons.repeat,
-              label: 'План',
-              value: 'Тренировок в неделю: ${user.weeklyTarget}',
-            ),
-          ],
-        ),
+        child: personal.isEmpty
+            ? const ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('Возраст, рост, вес и цель пока не указаны'),
+                subtitle: Text('Сервер хранит имя и e-mail учётной записи'),
+              )
+            : Column(children: personal),
       ),
     ];
   }

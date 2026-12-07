@@ -47,7 +47,7 @@ void main() {
     expect(find.byType(MetricCard), findsNWidgets(2));
     expect(find.text('${mockSessions.length}'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text(mockUser.goal), 200);
+    await tester.scrollUntilVisible(find.text(mockUser.goal!), 200);
     expect(find.text('${mockUser.heightCm} см'), findsOneWidget);
   });
 
