@@ -15,6 +15,7 @@ import 'package:server/errors.dart';
 import 'package:server/exercises.dart';
 import 'package:server/files.dart';
 import 'package:server/notes.dart';
+import 'package:server/workout_sessions.dart';
 
 Future<void> main() async {
   final port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 8080;
@@ -40,6 +41,12 @@ Future<void> main() async {
         ..get('/exercises/<id>', requireAuth(getExercise))
         ..put('/exercises/<id>', requireAuth(updateExercise))
         ..delete('/exercises/<id>', requireAuth(deleteExercise))
+        // FitTrack (T2): личный дневник тренировок.
+        ..get('/workout-sessions', requireAuth(listWorkoutSessions))
+        ..post('/workout-sessions', requireAuth(createWorkoutSession))
+        ..get('/workout-sessions/<id>', requireAuth(getWorkoutSession))
+        ..put('/workout-sessions/<id>', requireAuth(updateWorkoutSession))
+        ..delete('/workout-sessions/<id>', requireAuth(deleteWorkoutSession))
         ..post('/files', requireAuth(uploadFile))
         ..get('/files/<id>', downloadFile);
 

@@ -76,6 +76,28 @@ void initDb(String path) {
       technique    TEXT    NOT NULL DEFAULT '[]',
       created_at   TEXT    NOT NULL
     );
+
+    -- FitTrack: тренировки принадлежат пользователю, как notes.
+    -- date — календарный день 'YYYY-MM-DD' без часового пояса.
+    CREATE TABLE IF NOT EXISTS workout_sessions (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users (id),
+      date         TEXT    NOT NULL,
+      duration_min INTEGER NOT NULL,
+      notes        TEXT    NOT NULL DEFAULT '',
+      created_at   TEXT    NOT NULL
+    );
+
+    -- exerciseIds тренировки: связь многие-ко-многим с порядком.
+    -- Удаление тренировки удаляет её связи; упражнение со связями
+    -- удалить нельзя (exercises.dart отвечает 409 EXERCISE_IN_USE).
+    CREATE TABLE IF NOT EXISTS workout_session_exercises (
+      session_id  INTEGER NOT NULL
+                  REFERENCES workout_sessions (id) ON DELETE CASCADE,
+      exercise_id INTEGER NOT NULL REFERENCES exercises (id),
+      position    INTEGER NOT NULL,
+      PRIMARY KEY (session_id, exercise_id)
+    );
   ''');
   if (catalogIsNew) _seedExercises();
 }

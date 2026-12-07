@@ -30,6 +30,10 @@ Response notFound([String message = 'Resource not found']) =>
 Response emailTaken() =>
     apiError(409, 'EMAIL_TAKEN', 'An account with this email already exists');
 
+/// FitTrack: удаление упражнения, на которое ссылаются тренировки.
+Response exerciseInUse() => apiError(409, 'EXERCISE_IN_USE',
+    'Exercise is used in workout sessions and cannot be deleted');
+
 /// Reads the request body as a JSON object, or null when it is not one.
 Future<Map<String, dynamic>?> readJsonBody(Request request) async {
   try {

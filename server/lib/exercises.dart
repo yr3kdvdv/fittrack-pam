@@ -159,10 +159,19 @@ Future<Response> updateExercise(Request request) async {
   return jsonResponse(_toJson(_find('${row['id']}')!));
 }
 
-/// DELETE /exercises/{id} -> 204 | 404
+/// DELETE /exercises/{id} -> 204 | 404 | 409 EXERCISE_IN_USE
+///
+/// Упражнение, на которое ссылается хоть одна тренировка (любого
+/// пользователя), не удаляется: иначе в дневниках остались бы ссылки в
+/// пустоту. Сначала нужно убрать его из тренировок.
 Future<Response> deleteExercise(Request request) async {
   final row = _find(request.params['id']);
   if (row == null) return notFound('Exercise not found');
+  final used = db.select(
+    'SELECT 1 FROM workout_session_exercises WHERE exercise_id = ? LIMIT 1',
+    [row['id']],
+  );
+  if (used.isNotEmpty) return exerciseInUse();
   db.execute('DELETE FROM exercises WHERE id = ?', [row['id']]);
   return Response(204);
 }
