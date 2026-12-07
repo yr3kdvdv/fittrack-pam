@@ -1,4 +1,3 @@
-import 'package:fittrack/data/mock_data.dart';
 import 'package:fittrack/screens/exercise_detail_screen.dart';
 import 'package:fittrack/screens/exercises_screen.dart';
 import 'package:fittrack/screens/not_found_screen.dart';
@@ -7,6 +6,7 @@ import 'package:fittrack/widgets/error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/mock_data.dart';
 import 'test_helpers.dart';
 
 void main() {

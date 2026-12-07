@@ -1,10 +1,11 @@
-import 'exercise.dart';
-import 'exercise_repository.dart';
+import 'package:fittrack/data/exercise.dart';
+import 'package:fittrack/data/exercise_repository.dart';
+import 'package:fittrack/data/result.dart';
+
 import 'mock_data.dart';
 import 'mock_network.dart';
-import 'result.dart';
 
-/// Каталог и техника упражнений из seed-а, с задержкой и общей аварией.
+/// Тестовый каталог и техника из seed-а L4, с задержкой и общей аварией.
 class MockExerciseRepository implements ExerciseRepository {
   MockExerciseRepository(this._network);
 

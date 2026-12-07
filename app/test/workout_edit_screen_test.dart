@@ -1,7 +1,5 @@
 import 'package:fittrack/data/exercise.dart';
 import 'package:fittrack/data/formatters.dart';
-import 'package:fittrack/data/mock_data.dart';
-import 'package:fittrack/data/mock_network.dart';
 import 'package:fittrack/screens/not_found_screen.dart';
 import 'package:fittrack/screens/workout_edit_screen.dart';
 import 'package:fittrack/theme.dart';
@@ -11,6 +9,8 @@ import 'package:fittrack/widgets/exercise_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/mock_data.dart';
+import 'fakes/mock_network.dart';
 import 'test_helpers.dart';
 
 Finder _field(String label) => find.widgetWithText(TextFormField, label);

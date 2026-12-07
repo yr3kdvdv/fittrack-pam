@@ -1,8 +1,9 @@
-import 'package:fittrack/data/mock_data.dart';
-import 'package:fittrack/data/mock_exercise_repository.dart';
-import 'package:fittrack/data/mock_network.dart';
 import 'package:fittrack/models/exercises_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes/mock_data.dart';
+import 'fakes/mock_exercise_repository.dart';
+import 'fakes/mock_network.dart';
 
 void main() {
   late MockNetwork network;

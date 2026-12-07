@@ -1,5 +1,4 @@
 import 'package:fittrack/data/formatters.dart';
-import 'package:fittrack/data/mock_data.dart';
 import 'package:fittrack/screens/exercise_detail_screen.dart';
 import 'package:fittrack/screens/exercises_screen.dart';
 import 'package:fittrack/screens/home_shell.dart';
@@ -12,6 +11,7 @@ import 'package:fittrack/screens/workouts_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/mock_data.dart';
 import 'test_helpers.dart';
 
 Future<void> _openTab(WidgetTester tester, String label) async {

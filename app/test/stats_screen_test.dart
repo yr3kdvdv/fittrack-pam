@@ -1,5 +1,4 @@
 import 'package:fittrack/data/formatters.dart';
-import 'package:fittrack/data/mock_data.dart';
 import 'package:fittrack/data/workout_session.dart';
 import 'package:fittrack/models/workout_stats.dart';
 import 'package:fittrack/screens/stats_screen.dart';
@@ -8,6 +7,7 @@ import 'package:fittrack/widgets/metric_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/mock_data.dart';
 import 'test_helpers.dart';
 
 /// Итоги seed-а L3 по неделям, сначала новые: (понедельник, сессий, минут).

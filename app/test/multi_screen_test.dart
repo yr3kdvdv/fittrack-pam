@@ -1,8 +1,8 @@
 import 'package:fittrack/data/formatters.dart';
-import 'package:fittrack/data/mock_data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/mock_data.dart';
 import 'test_helpers.dart';
 
 Future<void> _openTab(WidgetTester tester, String label) async {

@@ -9,10 +9,9 @@ import 'auth/token_store.dart';
 import 'data/api/api_client.dart';
 import 'data/api/api_config.dart';
 import 'data/exercise_repository.dart';
-import 'data/mock_exercise_repository.dart';
-import 'data/mock_network.dart';
-import 'data/mock_profile_repository.dart';
-import 'data/mock_workout_repository.dart';
+import 'data/http_exercise_repository.dart';
+import 'data/http_profile_repository.dart';
+import 'data/http_workout_repository.dart';
 import 'data/profile_repository.dart';
 import 'data/workout_repository.dart';
 import 'models/exercises_model.dart';
@@ -39,14 +38,14 @@ Future<void> main() async {
   // Клиент берёт токен из сессии и сообщает ей о 401.
   api.credentials = session;
 
-  final network = MockNetwork();
+  // Единственное место, где выбран источник данных: http-реализации тех же
+  // интерфейсов L4. Экраны и модели об этой замене не знают.
   runApp(
     FitTrackProviders(
       session: session,
-      network: network,
-      workouts: MockWorkoutRepository(network),
-      exercises: MockExerciseRepository(network),
-      profile: MockProfileRepository(network),
+      workouts: HttpWorkoutRepository(api),
+      exercises: HttpExerciseRepository(api),
+      profile: HttpProfileRepository(api),
       child: FitTrackApp(router: createRouter(session: session)),
     ),
   );
@@ -63,7 +62,6 @@ class FitTrackProviders extends StatefulWidget {
   const FitTrackProviders({
     super.key,
     required this.session,
-    required this.network,
     required this.workouts,
     required this.exercises,
     required this.profile,
@@ -71,10 +69,6 @@ class FitTrackProviders extends StatefulWidget {
   });
 
   final AuthSession session;
-
-  /// Леса демонстрации аварии (выключатель в профиле) — исчезнут вместе
-  /// с mock-данными.
-  final MockNetwork network;
   final WorkoutRepository workouts;
   final ExerciseRepository exercises;
   final ProfileRepository profile;
@@ -154,7 +148,6 @@ class _FitTrackProvidersState extends State<FitTrackProviders> {
         // .value: сессию и модели создаёт и уничтожает этот State, а не
         // Provider; при смене сессии подписанные экраны получат новые.
         ChangeNotifierProvider<AuthSession>.value(value: widget.session),
-        Provider<MockNetwork>.value(value: widget.network),
         ChangeNotifierProvider<WorkoutsModel>.value(value: _models.workouts),
         ChangeNotifierProvider<ExercisesModel>.value(value: _models.exercises),
         ChangeNotifierProvider<ProfileModel>.value(value: _models.profile),

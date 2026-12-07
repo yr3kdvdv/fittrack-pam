@@ -1,8 +1,4 @@
 import 'package:fittrack/auth/auth_session.dart';
-import 'package:fittrack/data/mock_exercise_repository.dart';
-import 'package:fittrack/data/mock_network.dart';
-import 'package:fittrack/data/mock_profile_repository.dart';
-import 'package:fittrack/data/mock_workout_repository.dart';
 import 'package:fittrack/main.dart';
 import 'package:fittrack/models/exercises_model.dart';
 import 'package:fittrack/models/workouts_model.dart';
@@ -14,9 +10,15 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'fakes/fake_auth.dart';
+import 'fakes/mock_exercise_repository.dart';
+import 'fakes/mock_network.dart';
+import 'fakes/mock_profile_repository.dart';
+import 'fakes/mock_workout_repository.dart';
 
-/// Те же mock repositories, что в main.dart, но без задержки: тесты не ждут
-/// 800 мс. Свежий экземпляр на тест — мутации одного теста не видны другому.
+/// Тестовые fake repositories на seed-е L4 вместо HTTP: экраны и модели
+/// проверяются без сервера, по умолчанию без задержки. Свежий экземпляр на
+/// тест — мутации одного теста не видны другому. [network] — тестовая
+/// «авария» для сценариев ошибки и retry.
 /// [signedIn] — сессия с сохранённым токеном, как после прошлого входа.
 class TestBackend {
   TestBackend({Duration latency = Duration.zero, bool signedIn = true})
@@ -38,7 +40,6 @@ class TestBackend {
 
   Widget wrap(Widget child) => FitTrackProviders(
     session: session,
-    network: network,
     workouts: workouts,
     exercises: exercises,
     profile: profile,

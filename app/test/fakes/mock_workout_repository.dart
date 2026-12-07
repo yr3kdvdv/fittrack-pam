@@ -1,11 +1,12 @@
+import 'package:fittrack/data/result.dart';
+import 'package:fittrack/data/workout_repository.dart';
+import 'package:fittrack/data/workout_session.dart';
+
 import 'mock_data.dart';
 import 'mock_network.dart';
-import 'result.dart';
-import 'workout_repository.dart';
-import 'workout_session.dart';
 
-/// Тренировки в памяти, с повадками сети. Перезапуск приложения возвращает
-/// seed: персистентности на L4 нет.
+/// Тестовый дневник в памяти, с повадками сети. Каждый тест получает свою
+/// копию seed-а L4.
 class MockWorkoutRepository implements WorkoutRepository {
   MockWorkoutRepository(this._network);
 
@@ -43,7 +44,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     if (await _network.requestFails()) {
       return const Err(MockNetwork.errorMessage);
     }
-    // Идентичность и владельца даёт хранилище (на L5 — сервер по JWT).
+    // Идентичность и владельца даёт хранилище, как сервер по JWT.
     final created = session.copyWith(id: 'ws-${_nextId++}', userId: mockUserId);
     _sessions.add(created);
     return Ok(created);
@@ -68,7 +69,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     final index = _sessions.indexWhere((s) => s.id == id);
     if (index == -1) return const Err(_errNotFound);
     _sessions.removeAt(index);
-    // «Удалил, отдать нечего» — 204 без тела.
+    // «Удалил, отдать нечего» — как 204 без тела.
     return const Ok(null);
   }
 }

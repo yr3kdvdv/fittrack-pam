@@ -1,5 +1,6 @@
-import 'package:fittrack/data/mock_data.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes/mock_data.dart';
 
 /// Проверки seed-а mock repositories. Итоги статистики больше не зашиты —
 /// их расчёт проверяет stats_screen_test.dart (WorkoutStats).

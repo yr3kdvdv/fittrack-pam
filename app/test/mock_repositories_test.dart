@@ -1,11 +1,12 @@
-import 'package:fittrack/data/mock_data.dart';
-import 'package:fittrack/data/mock_exercise_repository.dart';
-import 'package:fittrack/data/mock_network.dart';
-import 'package:fittrack/data/mock_profile_repository.dart';
-import 'package:fittrack/data/mock_workout_repository.dart';
 import 'package:fittrack/data/result.dart';
 import 'package:fittrack/data/workout_session.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes/mock_data.dart';
+import 'fakes/mock_exercise_repository.dart';
+import 'fakes/mock_network.dart';
+import 'fakes/mock_profile_repository.dart';
+import 'fakes/mock_workout_repository.dart';
 
 /// Значение Ok или провал теста с сообщением Err.
 T _ok<T>(Result<T> result) => switch (result) {

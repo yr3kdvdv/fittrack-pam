@@ -1,8 +1,9 @@
-import 'package:fittrack/data/mock_data.dart';
-import 'package:fittrack/data/mock_network.dart';
-import 'package:fittrack/data/mock_profile_repository.dart';
 import 'package:fittrack/models/profile_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes/mock_data.dart';
+import 'fakes/mock_network.dart';
+import 'fakes/mock_profile_repository.dart';
 
 void main() {
   test('профиль: «грузится», ошибка, retry → данные', () async {
