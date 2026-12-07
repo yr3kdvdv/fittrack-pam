@@ -3,7 +3,11 @@
 // To add your own entity: add a CREATE TABLE below, then copy the pattern
 // of lib/notes.dart for its routes.
 
+import 'dart:convert';
+
 import 'package:sqlite3/sqlite3.dart';
+
+import 'exercise_seed.dart';
 
 /// The single database connection, opened once at startup by [initDb].
 late final Database db;
@@ -11,6 +15,29 @@ late final Database db;
 /// Opens (and creates, on first run) the database and its schema.
 void initDb(String path) {
   db = sqlite3.open(path);
+  // FitTrack: SQLite по умолчанию не проверяет REFERENCES; включаем, чтобы
+  // связи тренировок с упражнениями не могли указывать в пустоту.
+  db.execute('PRAGMA foreign_keys = ON');
+  // LIKE в SQLite игнорирует регистр только для латиницы; «жим» не нашёл бы
+  // «Жим». Функция на Dart сравнивает в нижнем регистре любой алфавит.
+  db.createFunction(
+    functionName: 'ci_contains',
+    argumentCount: const AllowedArgumentCount(2),
+    deterministic: true,
+    function: (args) {
+      final text = args[0];
+      final term = args[1];
+      if (text is! String || term is! String) return 0;
+      return text.toLowerCase().contains(term.toLowerCase()) ? 1 : 0;
+    },
+  );
+  // Seed каталога только при первом создании таблицы: если пользователь
+  // потом удалит упражнения, перезапуск сервера их не воскресит.
+  final catalogIsNew = db
+      .select(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'exercises'",
+      )
+      .isEmpty;
   db.execute('''
     CREATE TABLE IF NOT EXISTS users (
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,7 +64,46 @@ void initDb(String path) {
       path       TEXT    NOT NULL,
       created_at TEXT    NOT NULL
     );
+
+    -- FitTrack: общий каталог упражнений, без user_id — один на всех.
+    -- technique — JSON-массив строк: шаги нужны только экрану деталей.
+    CREATE TABLE IF NOT EXISTS exercises (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      name         TEXT    NOT NULL,
+      muscle_group TEXT    NOT NULL,
+      description  TEXT    NOT NULL DEFAULT '',
+      image_url    TEXT    NOT NULL DEFAULT '',
+      technique    TEXT    NOT NULL DEFAULT '[]',
+      created_at   TEXT    NOT NULL
+    );
   ''');
+  if (catalogIsNew) _seedExercises();
+}
+
+/// Одна транзакция: либо весь каталог L4, либо ничего.
+void _seedExercises() {
+  db.execute('BEGIN');
+  try {
+    for (final e in exerciseSeed) {
+      db.execute(
+        'INSERT INTO exercises '
+        '(name, muscle_group, description, image_url, technique, created_at) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        [
+          e.name,
+          e.muscleGroup,
+          e.description,
+          e.imageUrl,
+          jsonEncode(e.technique),
+          nowIso(),
+        ],
+      );
+    }
+    db.execute('COMMIT');
+  } catch (_) {
+    db.execute('ROLLBACK');
+    rethrow;
+  }
 }
 
 /// Current UTC time in ISO-8601, the format used for all timestamps.

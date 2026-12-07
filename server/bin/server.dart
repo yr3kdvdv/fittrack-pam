@@ -12,6 +12,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:server/auth.dart';
 import 'package:server/db.dart';
 import 'package:server/errors.dart';
+import 'package:server/exercises.dart';
 import 'package:server/files.dart';
 import 'package:server/notes.dart';
 
@@ -33,6 +34,12 @@ Future<void> main() async {
         ..get('/notes/<id>', requireAuth(getNote))
         ..put('/notes/<id>', requireAuth(updateNote))
         ..delete('/notes/<id>', requireAuth(deleteNote))
+        // FitTrack (T2): общий каталог упражнений.
+        ..get('/exercises', requireAuth(listExercises))
+        ..post('/exercises', requireAuth(createExercise))
+        ..get('/exercises/<id>', requireAuth(getExercise))
+        ..put('/exercises/<id>', requireAuth(updateExercise))
+        ..delete('/exercises/<id>', requireAuth(deleteExercise))
         ..post('/files', requireAuth(uploadFile))
         ..get('/files/<id>', downloadFile);
 
