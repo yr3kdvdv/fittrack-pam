@@ -1,13 +1,14 @@
 import 'dart:async';
 
-import 'package:fittrack/data/mock_data.dart';
-import 'package:fittrack/data/mock_network.dart';
-import 'package:fittrack/data/mock_workout_repository.dart';
 import 'package:fittrack/data/result.dart';
 import 'package:fittrack/data/workout_repository.dart';
 import 'package:fittrack/data/workout_session.dart';
 import 'package:fittrack/models/workouts_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes/mock_data.dart';
+import 'fakes/mock_network.dart';
+import 'fakes/mock_workout_repository.dart';
 
 WorkoutSession _session(String id, DateTime date) => WorkoutSession(
   id: id,
@@ -24,7 +25,11 @@ class _ControlledRepository implements WorkoutRepository {
   final stored = <WorkoutSession>[];
 
   @override
-  Future<Result<List<WorkoutSession>>> fetchAll() {
+  Future<Result<List<WorkoutSession>>> fetchAll({
+    int? page,
+    int? limit,
+    String? search,
+  }) {
     final completer = Completer<Result<List<WorkoutSession>>>();
     fetches.add(completer);
     return completer.future;

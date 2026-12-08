@@ -1,5 +1,4 @@
 import 'package:fittrack/main.dart';
-import 'package:fittrack/router.dart';
 import 'package:fittrack/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,15 +26,18 @@ void main() {
     );
   });
 
-  testWidgets('без параметра используется один общий роутер, старт /login', (
+  testWidgets('перестройка приложения не создаёт новый роутер, старт /login', (
     tester,
   ) async {
-    await tester.pumpWidget(const FitTrackApp());
-    await tester.pumpWidget(const FitTrackApp());
+    final backend = TestBackend(signedIn: false);
+    final router = backend.router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(backend.wrap(FitTrackApp(router: router)));
+    await tester.pumpWidget(backend.wrap(FitTrackApp(router: router)));
 
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
-    // Повторная сборка не создаёт новый роутер: тот же объект appRouter.
-    expect(app.routerConfig, same(appRouter));
-    expect(currentPath(appRouter), '/login');
+    // Роутер создаётся один раз в main, а не в build: стек не сбрасывается.
+    expect(app.routerConfig, same(router));
+    expect(currentPath(router), '/login');
   });
 }

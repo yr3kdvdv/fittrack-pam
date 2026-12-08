@@ -3,6 +3,6 @@ import 'user_profile.dart';
 
 /// Профиль текущего пользователя, только чтение.
 abstract class ProfileRepository {
-  /// GET /profile.
+  /// GET /me.
   Future<Result<UserProfile>> fetchProfile();
 }

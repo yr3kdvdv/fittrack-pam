@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
-/// Вход. На L3 проверяется только формат полей: подходят любые правдоподобные
-/// e-mail и пароль. Учётных записей и аутентификации нет — это L5.
+import '../auth/auth_session.dart';
+
+/// Вход и регистрация на сервере L5. Форма L3 проверяет формат полей
+/// локально, сервер — учётную запись. После успеха роутер сам уводит
+/// с этого экрана: он слушает AuthSession.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -37,42 +40,98 @@ String? validateLoginPassword(String? value) {
   return null;
 }
 
+/// Имя нужно только при регистрации: сервер хранит его и отдаёт в GET /me.
+const maxNameLength = 80;
+
+String? validateRegisterName(String? value) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return 'Введите имя';
+  if (text.length > maxNameLength) {
+    return 'Имя должно быть не длиннее $maxNameLength символов';
+  }
+  return null;
+}
+
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
   /// После первой неудачной попытки ошибки обновляются сразу при исправлении.
   bool _submitted = false;
 
+  /// false — вход, true — регистрация. Поля e-mail и пароль общие.
+  bool _registering = false;
+
+  /// Запрос в пути: кнопка выключена, повторное нажатие или Enter не
+  /// отправят второй запрос.
+  bool _busy = false;
+
+  /// Русское сообщение сервера/сети о последней попытке.
+  String? _error;
+
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     if (!_formKey.currentState!.validate()) {
       setState(() => _submitted = true);
       return;
     }
-    // go заменяет стек: «Назад» после входа не вернёт на вход.
-    context.go('/exercises');
+    final session = context.read<AuthSession>();
+    session.clearNotice();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    // E-mail без пробелов по краям; пароль отправляется как введён.
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final error = _registering
+        ? await session.register(
+            name: _nameController.text.trim(),
+            email: email,
+            password: password,
+          )
+        : await session.login(email: email, password: password);
+    // При успехе роутер уже уводит с экрана, State может быть уничтожен.
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
-  void _showRegistrationUnavailable() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Регистрация пока недоступна')),
-      );
+  void _toggleMode() {
+    if (_busy) return;
+    // reset убирает ошибки под полями прежнего режима, но заодно чистит
+    // текст полей; введённые e-mail и пароль возвращаем.
+    final email = _emailController.text;
+    final password = _passwordController.text;
+    _formKey.currentState?.reset();
+    _emailController.text = email;
+    _passwordController.text = password;
+    setState(() {
+      _registering = !_registering;
+      _error = null;
+      _submitted = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    // Почему пользователь снова здесь (например, сервер отверг токен).
+    final notice = context.select<AuthSession, String?>((s) => s.notice);
+    final message = _error ?? notice;
 
     return Scaffold(
       body: SafeArea(
@@ -117,6 +176,20 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 32),
+                    if (_registering) ...[
+                      TextFormField(
+                        controller: _nameController,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Имя',
+                          errorMaxLines: 2,
+                          prefixIcon: Icon(Icons.person_outline),
+                        ),
+                        validator: validateRegisterName,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
@@ -145,17 +218,38 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       validator: validateLoginPassword,
                     ),
+                    if (message != null) ...[
+                      const SizedBox(height: 16),
+                      // liveRegion: TalkBack зачитывает ошибку сразу.
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     FilledButton(
-                      onPressed: _submit,
-                      child: const Text('Войти'),
+                      onPressed: _busy ? null : _submit,
+                      child: _busy
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(_registering ? 'Зарегистрироваться' : 'Войти'),
                     ),
                     const SizedBox(height: 8),
                     TextButton(
-                      // Регистрация требует backend (L5); до него кнопка
-                      // честно сообщает, что функции нет, а не молчит.
-                      onPressed: _showRegistrationUnavailable,
-                      child: const Text('Нет аккаунта? Зарегистрируйтесь'),
+                      onPressed: _busy ? null : _toggleMode,
+                      child: Text(
+                        _registering
+                            ? 'Уже есть аккаунт? Войти'
+                            : 'Нет аккаунта? Зарегистрируйтесь',
+                      ),
                     ),
                   ],
                 ),

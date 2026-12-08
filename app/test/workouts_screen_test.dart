@@ -1,5 +1,4 @@
 import 'package:fittrack/data/formatters.dart';
-import 'package:fittrack/data/mock_data.dart';
 import 'package:fittrack/screens/workouts_screen.dart';
 import 'package:fittrack/theme.dart';
 import 'package:fittrack/widgets/error_view.dart';
@@ -7,6 +6,7 @@ import 'package:fittrack/widgets/session_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/mock_data.dart';
 import 'test_helpers.dart';
 
 String _exerciseName(String id) =>
@@ -91,9 +91,14 @@ void main() {
     useNarrowScreenWithKeyboard(tester);
     await pumpScreen(tester, const WorkoutsScreen());
 
+    // У SearchBar тоже есть Scrollable: прокручиваем именно список.
     await tester.scrollUntilVisible(
       find.text(formatLongDate(mockSessions.last.date)),
       200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
     );
 
     expect(tester.takeException(), isNull);

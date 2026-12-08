@@ -1,12 +1,12 @@
-/// Seed-данные FitTrack. Единственные клиенты — mock repositories: ни экран,
-/// ни модель этот файл не импортируют. Сущности живут в собственных файлах и
-/// переходят на L5, а этот файл умрёт вместе с mock. Группы мышц и итоги
-/// статистики не хранятся — их вычисляют модели из данных.
+/// Seed-данные FitTrack L4 — только для тестов. Приложение на L5 берёт
+/// данные с сервера (каталог сервера наполнен теми же упражнениями), а
+/// тесты L4 по-прежнему проверяют экраны на этом известном наборе через
+/// fake repositories, без сервера.
 library;
 
-import 'exercise.dart';
-import 'user_profile.dart';
-import 'workout_session.dart';
+import 'package:fittrack/data/exercise.dart';
+import 'package:fittrack/data/user_profile.dart';
+import 'package:fittrack/data/workout_session.dart';
 
 const mockExercises = <Exercise>[
   Exercise(
@@ -103,7 +103,6 @@ const mockExercises = <Exercise>[
 const mockUserId = 'user-01';
 
 /// Тренировки за шесть недель (7 сентября — 18 октября 2026), сначала новые.
-/// Даты L3 сохранены; новые тренировки получают настоящую дату из формы.
 /// DateTime не бывает const, поэтому список final.
 final mockSessions = <WorkoutSession>[
   WorkoutSession(

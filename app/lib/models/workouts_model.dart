@@ -28,6 +28,11 @@ class WorkoutsModel extends ChangeNotifier with SafeNotifier {
   bool get isLoading => _loading;
   String? get error => _error;
 
+  /// Номер последней успешной мутации. Страничный список дневника
+  /// (WorkoutListModel) по нему узнаёт, что данные на сервере изменились,
+  /// а обычные извещения о загрузке пропускает.
+  int get revision => _mutations;
+
   /// Наружу — только копия для чтения: `sessions.add(...)` бросит ошибку,
   /// а не тихо рассинхронизирует экраны.
   List<WorkoutSession> get sessions => List.unmodifiable(_sessions);

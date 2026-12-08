@@ -1,9 +1,8 @@
-import 'package:fittrack/data/mock_data.dart';
 import 'package:fittrack/main.dart';
-import 'package:fittrack/router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes/mock_data.dart';
 import 'test_helpers.dart';
 
 /// Badge на иконке вкладки «Дневник».
@@ -48,7 +47,7 @@ void main() {
     tester,
   ) async {
     final backend = TestBackend(latency: const Duration(milliseconds: 800));
-    final router = createRouter(initialLocation: '/exercises');
+    final router = backend.router(initialLocation: '/exercises');
     addTearDown(router.dispose);
     await tester.pumpWidget(backend.wrap(FitTrackApp(router: router)));
 

@@ -1,7 +1,4 @@
-import 'package:fittrack/data/mock_exercise_repository.dart';
-import 'package:fittrack/data/mock_network.dart';
-import 'package:fittrack/data/mock_profile_repository.dart';
-import 'package:fittrack/data/mock_workout_repository.dart';
+import 'package:fittrack/auth/auth_session.dart';
 import 'package:fittrack/main.dart';
 import 'package:fittrack/models/exercises_model.dart';
 import 'package:fittrack/models/workouts_model.dart';
@@ -12,28 +9,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-/// Те же mock repositories, что в main.dart, но без задержки: тесты не ждут
-/// 800 мс. Свежий экземпляр на тест — мутации одного теста не видны другому.
+import 'fakes/fake_auth.dart';
+import 'fakes/mock_exercise_repository.dart';
+import 'fakes/mock_network.dart';
+import 'fakes/mock_profile_repository.dart';
+import 'fakes/mock_workout_repository.dart';
+
+/// Тестовые fake repositories на seed-е L4 вместо HTTP: экраны и модели
+/// проверяются без сервера, по умолчанию без задержки. Свежий экземпляр на
+/// тест — мутации одного теста не видны другому. [network] — тестовая
+/// «авария» для сценариев ошибки и retry.
+/// [signedIn] — сессия с сохранённым токеном, как после прошлого входа.
 class TestBackend {
-  TestBackend({Duration latency = Duration.zero})
-    : network = MockNetwork(latency: latency) {
+  TestBackend({Duration latency = Duration.zero, bool signedIn = true})
+    : network = MockNetwork(latency: latency),
+      tokens = InMemoryTokenStore(signedIn ? 'saved-token' : null) {
     workouts = MockWorkoutRepository(network);
     exercises = MockExerciseRepository(network);
     profile = MockProfileRepository(network);
+    session = AuthSession(store: tokens, repository: auth, token: tokens.value);
   }
 
   final MockNetwork network;
+  final InMemoryTokenStore tokens;
+  final auth = FakeAuthRepository();
+  late final AuthSession session;
   late final MockWorkoutRepository workouts;
   late final MockExerciseRepository exercises;
   late final MockProfileRepository profile;
 
   Widget wrap(Widget child) => FitTrackProviders(
-    network: network,
+    session: session,
     workouts: workouts,
     exercises: exercises,
     profile: profile,
     child: child,
   );
+
+  GoRouter router({String initialLocation = '/login'}) =>
+      createRouter(session: session, initialLocation: initialLocation);
 }
 
 /// Модели над приложением, как в main.dart.
@@ -71,23 +85,34 @@ Future<void> pumpScreen(
 
 /// Запускает всё приложение со свежим роутером, открытым по [location].
 /// Свой экземпляр на тест: стек одного теста не влияет на другой.
+/// Без [backend] сессия есть для защищённого адреса и нет для /login.
 Future<GoRouter> pumpApp(
   WidgetTester tester, {
   String location = '/login',
   TestBackend? backend,
 }) async {
-  final router = createRouter(initialLocation: location);
+  backend ??= TestBackend(signedIn: location != '/login');
+  final router = backend.router(initialLocation: location);
   addTearDown(router.dispose);
-  await tester.pumpWidget(
-    withModels(FitTrackApp(router: router), backend: backend),
-  );
+  await tester.pumpWidget(backend.wrap(FitTrackApp(router: router)));
   await tester.pumpAndSettle();
   return router;
 }
 
 /// Заполняет форму входа и нажимает «Войти». По умолчанию данные валидны;
-/// любые другие правдоподобные значения тоже подходят — аккаунтов нет.
+/// fake-сервер принимает любую пару, прошедшую проверку формы.
 Future<void> logIn(
+  WidgetTester tester, {
+  String email = 'student@example.com',
+  String password = 'secret1',
+}) async {
+  await logInFields(tester, email: email, password: password);
+  await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
+  await tester.pumpAndSettle();
+}
+
+/// Только заполняет e-mail и пароль, ничего не отправляя.
+Future<void> logInFields(
   WidgetTester tester, {
   String email = 'student@example.com',
   String password = 'secret1',
@@ -97,8 +122,6 @@ Future<void> logIn(
     find.widgetWithText(TextFormField, 'Пароль'),
     password,
   );
-  await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
-  await tester.pumpAndSettle();
 }
 
 /// Путь верхнего экрана, например /exercises/ex-01.

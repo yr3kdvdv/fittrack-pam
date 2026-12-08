@@ -1,4 +1,4 @@
-import 'package:fittrack/data/mock_data.dart';
+import 'package:fittrack/data/user_profile.dart';
 import 'package:fittrack/screens/home_shell.dart';
 import 'package:fittrack/screens/login_screen.dart';
 import 'package:fittrack/screens/profile_screen.dart';
@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'fakes/mock_data.dart';
 import 'test_helpers.dart';
 
 /// Открывает профиль в полном приложении и нажимает «Выйти» на экране.
@@ -47,7 +48,7 @@ void main() {
     expect(find.byType(MetricCard), findsNWidgets(2));
     expect(find.text('${mockSessions.length}'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text(mockUser.goal), 200);
+    await tester.scrollUntilVisible(find.text(mockUser.goal!), 200);
     expect(find.text('${mockUser.heightCm} см'), findsOneWidget);
   });
 
@@ -83,39 +84,43 @@ void main() {
     expect(find.text(mockUser.fullName), findsOneWidget);
   });
 
-  testWidgets('выключатель аварии: вкл → ошибка везде, выкл → retry → данные', (
+  testWidgets('выключателя аварии на L5 нет: сбой — это настоящий сервер', (
+    tester,
+  ) async {
+    await pumpApp(tester, location: '/profile');
+    await tester.scrollUntilVisible(
+      find.widgetWithText(OutlinedButton, 'Выйти'),
+      200,
+    );
+    expect(find.text('Симулировать сбой сети'), findsNothing);
+  });
+
+  testWidgets('профиль только из /me: имя и e-mail, без чужих данных', (
     tester,
   ) async {
     final backend = TestBackend();
-    await pumpApp(tester, location: '/profile', backend: backend);
-    final tile = find.widgetWithText(SwitchListTile, 'Симулировать сбой сети');
-    await tester.scrollUntilVisible(tile, 200);
-    await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    backend.profile.user = const UserProfile(
+      id: '7',
+      fullName: 'мария  иванова',
+      email: 'maria@example.com',
+    );
+    await pumpScreen(tester, const ProfileScreen(), backend: backend);
 
-    await tester.tap(tile);
-    await tester.pump();
-    expect(backend.network.simulateError, isTrue);
-    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
-
-    // «Обновить» в профиле: ошибка, но выключатель по-прежнему доступен.
-    await tester.tap(find.byTooltip('Обновить'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ErrorView), findsOneWidget);
-    await tester.scrollUntilVisible(tile, 200);
-    await tester.pumpAndSettle();
-    await tester.tap(tile);
-    await tester.pump();
-    expect(backend.network.simulateError, isFalse);
-
-    await tester.scrollUntilVisible(find.text('Повторить'), -200);
-    await tester.tap(find.text('Повторить'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ErrorView), findsNothing);
-    expect(find.text(mockUser.fullName), findsOneWidget);
+    expect(find.text('мария  иванова'), findsOneWidget);
+    expect(find.text('maria@example.com'), findsOneWidget);
+    // Двойной пробел в имени не ломает инициалы.
+    expect(find.text('МИ'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Возраст, рост, вес и цель пока не указаны'),
+      200,
+    );
+    expect(find.text(mockUser.fullName), findsNothing);
+    expect(find.text(mockUser.goal!), findsNothing);
+    expect(find.text('${mockUser.heightCm} см'), findsNothing);
+    expect(find.text('Возраст'), findsNothing);
   });
 
-  testWidgets('выключатель после повторного входа показывает реальный флаг', (
+  testWidgets('выход и вход другим аккаунтом: профиль загружен заново', (
     tester,
   ) async {
     final backend = TestBackend();
@@ -124,13 +129,8 @@ void main() {
       location: '/profile',
       backend: backend,
     );
-    final tile = find.widgetWithText(SwitchListTile, 'Симулировать сбой сети');
-    await tester.scrollUntilVisible(tile, 200);
-    await tester.pumpAndSettle();
-    await tester.tap(tile);
-    await tester.pump();
+    expect(find.text(mockUser.fullName), findsOneWidget);
 
-    // Выход уничтожает экран профиля вместе с его State.
     final logout = find.widgetWithText(OutlinedButton, 'Выйти');
     await tester.scrollUntilVisible(logout, 200);
     await tester.pumpAndSettle();
@@ -138,14 +138,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_dialogButton('Выйти'));
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileScreen), findsNothing);
+    expect(backend.tokens.value, isNull);
 
-    await logIn(tester);
+    // «Сервер» теперь отвечает за другого пользователя.
+    backend.profile.user = const UserProfile(
+      id: '8',
+      fullName: 'Борис',
+      email: 'boris@example.com',
+    );
+    await logIn(tester, email: 'boris@example.com');
     router.go('/profile');
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(tile, 200);
-    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
-    expect(backend.network.simulateError, isTrue);
+    expect(find.text('Борис'), findsOneWidget);
+    expect(find.text(mockUser.fullName), findsNothing);
   });
 
   testWidgets('переключатель напоминаний честно сообщает, что не сохраняется', (

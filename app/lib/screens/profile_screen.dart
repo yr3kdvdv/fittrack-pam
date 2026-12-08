@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_session.dart';
 import '../data/formatters.dart';
-import '../data/mock_network.dart';
 import '../data/user_profile.dart';
 import '../models/profile_model.dart';
 import '../models/workout_stats.dart';
@@ -12,34 +11,12 @@ import '../widgets/error_view.dart';
 import '../widgets/metric_card.dart';
 import '../widgets/section_title.dart';
 
-/// Профиль пользователя: личные данные из ProfileModel, итоги из дневника,
-/// настройки и выход с подтверждением. Настройки и выход видны в любом
-/// состоянии загрузки — даже когда данные профиля упали.
-class ProfileScreen extends StatefulWidget {
+/// Профиль пользователя: имя и e-mail из GET /me (ProfileModel), итоги из
+/// дневника, настройки и выход с подтверждением. Настройки и выход видны в
+/// любом состоянии загрузки — даже когда данные профиля упали. Сбой сети
+/// на L5 настоящий (остановленный сервер), поэтому выключателя аварии нет.
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
-
-  @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends State<ProfileScreen> {
-  /// Положение выключателя аварии — эфемерное состояние этого экрана.
-  late bool _simulateError;
-
-  @override
-  void initState() {
-    super.initState();
-    // После выхода и повторного входа экран создаётся заново, а авария
-    // могла остаться включённой: начинаем с фактического флага.
-    _simulateError = context.read<MockNetwork>().simulateError;
-  }
-
-  void _setSimulateError(bool value) {
-    setState(() => _simulateError = value);
-    // Единственное место UI, которое знает о mock: леса демонстрации,
-    // исчезают на L5 вместе с MockNetwork.
-    context.read<MockNetwork>().simulateError = value;
-  }
 
   void _reload(BuildContext context) {
     context.read<ProfileModel>().load();
@@ -101,17 +78,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   title: Text('Единицы измерения'),
                   subtitle: Text('Килограммы, сантиметры'),
                 ),
-                // Доступен и при ошибке профиля: иначе аварию нельзя было
-                // бы выключить с этого экрана.
-                SwitchListTile(
-                  secondary: const Icon(Icons.wifi_off),
-                  title: const Text('Симулировать сбой сети'),
-                  subtitle: const Text(
-                    'Демонстрация: все запросы завершаются ошибкой',
-                  ),
-                  value: _simulateError,
-                  onChanged: _setSimulateError,
-                ),
               ],
             ),
           ),
@@ -133,7 +99,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final initials = user.fullName.split(' ').map((part) => part[0]).join();
+    // Имя вводит пользователь: двойной пробел дал бы пустую часть, и part[0]
+    // упал бы. Берём до двух непустых частей.
+    final initials = user.fullName
+        .split(' ')
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
+    // Только поля, которые реально известны: сервер L5 отдаёт имя и e-mail.
+    final personal = [
+      if (user.age case final age?)
+        _InfoTile(
+          icon: Icons.cake_outlined,
+          label: 'Возраст',
+          value: '$age год',
+        ),
+      if (user.heightCm case final height?)
+        _InfoTile(icon: Icons.height, label: 'Рост', value: '$height см'),
+      if (user.weightKg case final weight?)
+        _InfoTile(
+          icon: Icons.monitor_weight_outlined,
+          label: 'Вес',
+          value: '${weight.toString().replaceAll('.', ',')} кг',
+        ),
+      if (user.goal case final goal?)
+        _InfoTile(icon: Icons.flag_outlined, label: 'Цель', value: goal),
+      if (user.weeklyTarget case final target?)
+        _InfoTile(
+          icon: Icons.repeat,
+          label: 'План',
+          value: 'Тренировок в неделю: $target',
+        ),
+    ];
     return [
       Center(
         child: CircleAvatar(
@@ -172,35 +170,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       const SectionTitle('Личные данные', icon: Icons.badge_outlined),
       Card(
-        child: Column(
-          children: [
-            _InfoTile(
-              icon: Icons.cake_outlined,
-              label: 'Возраст',
-              value: '${user.age} год',
-            ),
-            _InfoTile(
-              icon: Icons.height,
-              label: 'Рост',
-              value: '${user.heightCm} см',
-            ),
-            _InfoTile(
-              icon: Icons.monitor_weight_outlined,
-              label: 'Вес',
-              value: '${user.weightKg.toString().replaceAll('.', ',')} кг',
-            ),
-            _InfoTile(
-              icon: Icons.flag_outlined,
-              label: 'Цель',
-              value: user.goal,
-            ),
-            _InfoTile(
-              icon: Icons.repeat,
-              label: 'План',
-              value: 'Тренировок в неделю: ${user.weeklyTarget}',
-            ),
-          ],
-        ),
+        child: personal.isEmpty
+            ? const ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('Возраст, рост, вес и цель пока не указаны'),
+                subtitle: Text('Сервер хранит имя и e-mail учётной записи'),
+              )
+            : Column(children: personal),
       ),
     ];
   }
@@ -236,9 +212,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Тап мимо диалога и системное «Назад» дают null — это тоже не выход.
     // Пока диалог был открыт, экран мог исчезнуть, поэтому проверяем mounted.
     if (ok == true && context.mounted) {
-      // go заменяет весь стек, вместе с оболочкой вкладок: «Назад» с входа
-      // не вернёт в приложение, а новый вход начнёт вкладки с корней.
-      context.go('/login');
+      // Сессия стирает JWT, роутер слушает её и сам заменяет весь стек
+      // вместе с оболочкой вкладок на вход: «Назад» не вернёт в приложение,
+      // а новый вход начнёт вкладки с корней.
+      await context.read<AuthSession>().logout();
     }
   }
 }
