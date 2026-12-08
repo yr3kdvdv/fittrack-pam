@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fittrack/auth/auth_repository.dart';
 import 'package:fittrack/data/api/api_client.dart';
 import 'package:fittrack/data/http_exercise_repository.dart';
 import 'package:fittrack/data/http_profile_repository.dart';
@@ -217,6 +218,109 @@ void main() {
         contains('нет в каталоге'),
       );
       expect(requests, isEmpty);
+    });
+
+    test(
+      'успешный статус по контракту: POST 201, чтение/PUT 200, DELETE 204',
+      () async {
+        final draft = WorkoutSession(
+          id: '9',
+          userId: '',
+          date: DateTime(2026, 1, 1),
+          exerciseIds: ['1'],
+          durationMin: 10,
+          notes: '',
+        );
+        // POST с JSON и ошибочным 200 — Err, а не Ok.
+        var (api, _) = _api((_) => _json(_sessionJson(1), 200));
+        expect(
+          _err(await HttpWorkoutRepository(api).create(draft)),
+          contains('непонятный ответ'),
+        );
+        // Чтение и PUT с 201 — тоже не контракт.
+        (api, _) = _api((_) => _json(_sessionJson(1), 201));
+        final repository = HttpWorkoutRepository(api);
+        expect(_err(await repository.fetchById('1')), contains('непонятный'));
+        expect(_err(await repository.update(draft)), contains('непонятный'));
+        expect(_err(await repository.fetchAll()), contains('непонятный'));
+        // DELETE: 200 с «{}» — Err; 204 — Ok.
+        (api, _) = _api((_) => _json(<String, Object?>{}, 200));
+        expect(_err(await HttpWorkoutRepository(api).delete('9')), isNotEmpty);
+        (api, _) = _api((_) => http.Response('', 204));
+        expect(await HttpWorkoutRepository(api).delete('9'), isA<Ok<void>>());
+      },
+    );
+
+    test('несуществующая календарная дата — Err, не сдвиг на март', () async {
+      for (final date in ['2026-02-31', '2026-13-01', '2026-04-31']) {
+        final (api, _) = _api((_) => _json(_sessionJson(1, date: date)));
+        expect(
+          _err(await HttpWorkoutRepository(api).fetchById('1')),
+          contains('непонятный ответ'),
+          reason: date,
+        );
+      }
+      // Високосный день остаётся валидным.
+      final (api, _) = _api((_) => _json(_sessionJson(1, date: '2028-02-29')));
+      expect(
+        _ok(await HttpWorkoutRepository(api).fetchById('1')).date,
+        DateTime(2028, 2, 29),
+      );
+    });
+  });
+
+  group('статусы входа и справочников', () {
+    test('login 200 и register 201; другой 2xx — Err', () async {
+      final ok = {'token': 'jwt-1'};
+      var (api, _) = _api((_) => _json(ok, 200));
+      expect(
+        _ok(await HttpAuthRepository(api).login(email: 'a@b.c', password: 'p')),
+        'jwt-1',
+      );
+      (api, _) = _api((_) => _json(ok, 201));
+      expect(
+        _ok(
+          await HttpAuthRepository(api)
+              .register(name: 'n', email: 'a@b.c', password: 'p'),
+        ),
+        'jwt-1',
+      );
+      // Перепутанные статусы не принимаются.
+      (api, _) = _api((_) => _json(ok, 201));
+      expect(
+        _err(
+          await HttpAuthRepository(api).login(email: 'a@b.c', password: 'p'),
+        ),
+        contains('непонятный ответ'),
+      );
+      (api, _) = _api((_) => _json(ok, 200));
+      expect(
+        _err(
+          await HttpAuthRepository(api)
+              .register(name: 'n', email: 'a@b.c', password: 'p'),
+        ),
+        contains('непонятный ответ'),
+      );
+    });
+
+    test('каталог и профиль принимают только 200', () async {
+      final page = {
+        'items': [_exerciseJson(1)],
+        'page': 1,
+        'limit': 100,
+        'total': 1,
+      };
+      final me = {'id': 7, 'name': 'Имя', 'email': 'a@b.c'};
+      var (api, _) = _api((_) => _json(page, 201));
+      expect(_err(await HttpExerciseRepository(api).fetchAll()), isNotEmpty);
+      expect(
+        _err(await HttpExerciseRepository(api).fetchById('1')),
+        isNotEmpty,
+      );
+      (api, _) = _api((_) => _json(me, 201));
+      expect(_err(await HttpProfileRepository(api).fetchProfile()), isNotEmpty);
+      (api, _) = _api((_) => _json(me, 200));
+      expect(_ok(await HttpProfileRepository(api).fetchProfile()).id, '7');
     });
   });
 

@@ -29,7 +29,7 @@ class HttpAuthRepository implements AuthRepository {
   Future<Result<String>> login({
     required String email,
     required String password,
-  }) => _auth('/auth/login', {'email': email, 'password': password});
+  }) => _auth('/auth/login', {'email': email, 'password': password}, 200);
 
   @override
   Future<Result<String>> register({
@@ -40,12 +40,17 @@ class HttpAuthRepository implements AuthRepository {
     'name': name,
     'email': email,
     'password': password,
-  });
+  }, 201);
 
-  Future<Result<String>> _auth(String path, Map<String, String> body) async {
+  /// [status] — успешный статус маршрута: login 200, register 201.
+  Future<Result<String>> _auth(
+    String path,
+    Map<String, String> body,
+    int status,
+  ) async {
     // authorized: false — 401 здесь значит «неверный пароль», а не
     // «сессия истекла», и выход из аккаунта не запускает.
-    switch (await _api.post(path, body, authorized: false)) {
+    switch (await _api.post(path, body, authorized: false, expect: status)) {
       case ApiSuccess(:final body):
         try {
           final token = readString(readObject(body), 'token');

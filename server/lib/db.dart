@@ -10,10 +10,17 @@ import 'package:sqlite3/sqlite3.dart';
 import 'exercise_seed.dart';
 
 /// The single database connection, opened once at startup by [initDb].
-late final Database db;
+/// Не `final`: проверка перезапуска открывает базу повторно в том же процессе.
+late Database db;
 
 /// Opens (and creates, on first run) the database and its schema.
-void initDb(String path) {
+///
+/// FitTrack: схема и начальный каталог создаются ОДНОЙ транзакцией. Если
+/// запуск прервётся между CREATE TABLE exercises и seed, откатится и
+/// таблица: следующий старт снова увидит «каталога нет» и заполнит его, а
+/// не получит пустую таблицу вместо десяти упражнений. [betweenSchemaAndSeed]
+/// нужен только тестам — имитировать прерывание в этой точке.
+void initDb(String path, {void Function()? betweenSchemaAndSeed}) {
   db = sqlite3.open(path);
   // FitTrack: SQLite по умолчанию не проверяет REFERENCES; включаем, чтобы
   // связи тренировок с упражнениями не могли указывать в пустоту.
@@ -31,6 +38,17 @@ void initDb(String path) {
       return text.toLowerCase().contains(term.toLowerCase()) ? 1 : 0;
     },
   );
+  db.execute('BEGIN IMMEDIATE');
+  try {
+    _createSchemaAndSeed(betweenSchemaAndSeed);
+    db.execute('COMMIT');
+  } catch (_) {
+    db.execute('ROLLBACK');
+    rethrow;
+  }
+}
+
+void _createSchemaAndSeed(void Function()? betweenSchemaAndSeed) {
   // Seed каталога только при первом создании таблицы: если пользователь
   // потом удалит упражнения, перезапуск сервера их не воскресит.
   final catalogIsNew = db
@@ -99,32 +117,26 @@ void initDb(String path) {
       PRIMARY KEY (session_id, exercise_id)
     );
   ''');
+  betweenSchemaAndSeed?.call();
   if (catalogIsNew) _seedExercises();
 }
 
-/// Одна транзакция: либо весь каталог L4, либо ничего.
+/// Вставки каталога L4; транзакцию открывает и закрывает [initDb].
 void _seedExercises() {
-  db.execute('BEGIN');
-  try {
-    for (final e in exerciseSeed) {
-      db.execute(
-        'INSERT INTO exercises '
-        '(name, muscle_group, description, image_url, technique, created_at) '
-        'VALUES (?, ?, ?, ?, ?, ?)',
-        [
-          e.name,
-          e.muscleGroup,
-          e.description,
-          e.imageUrl,
-          jsonEncode(e.technique),
-          nowIso(),
-        ],
-      );
-    }
-    db.execute('COMMIT');
-  } catch (_) {
-    db.execute('ROLLBACK');
-    rethrow;
+  for (final e in exerciseSeed) {
+    db.execute(
+      'INSERT INTO exercises '
+      '(name, muscle_group, description, image_url, technique, created_at) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        e.name,
+        e.muscleGroup,
+        e.description,
+        e.imageUrl,
+        jsonEncode(e.technique),
+        nowIso(),
+      ],
+    );
   }
 }
 

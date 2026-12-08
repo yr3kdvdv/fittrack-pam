@@ -82,19 +82,27 @@ class ApiClient {
   /// входа, поэтому связь задаётся в корне композиции.
   ApiCredentials? credentials;
 
-  Future<ApiResponse> get(String path, {Map<String, String>? query}) =>
-      send('GET', path, query: query);
+  /// [expect] — успешный статус по контракту маршрута: чтение и update 200,
+  /// создание 201, удаление 204. Другой 2xx (200 вместо 201 или 204) —
+  /// не успех: ответ не тот, что обещает сервер.
+  Future<ApiResponse> get(
+    String path, {
+    Map<String, String>? query,
+    int expect = 200,
+  }) => send('GET', path, query: query, expect: expect);
 
   Future<ApiResponse> post(
     String path,
     Object body, {
     bool authorized = true,
-  }) => send('POST', path, body: body, authorized: authorized);
+    int expect = 201,
+  }) => send('POST', path, body: body, authorized: authorized, expect: expect);
 
-  Future<ApiResponse> put(String path, Object body) =>
-      send('PUT', path, body: body);
+  Future<ApiResponse> put(String path, Object body, {int expect = 200}) =>
+      send('PUT', path, body: body, expect: expect);
 
-  Future<ApiResponse> delete(String path) => send('DELETE', path);
+  Future<ApiResponse> delete(String path, {int expect = 204}) =>
+      send('DELETE', path, expect: expect);
 
   /// [authorized] false — для входа и регистрации: токена ещё нет, и 401
   /// там означает неверный пароль, а не истёкшую сессию.
@@ -104,6 +112,7 @@ class ApiClient {
     Map<String, String>? query,
     Object? body,
     bool authorized = true,
+    int? expect,
   }) async {
     // Токен читается в момент запроса и запоминается: если ответ 401
     // придёт после нового входа, сессия узнает, что отвергли старый.
@@ -136,6 +145,9 @@ class ApiClient {
 
     final status = response.statusCode;
     if (status >= 200 && status < 300) {
+      if (expect != null && status != expect) {
+        return const ApiFailure.invalidBody();
+      }
       // 204 No Content: тела нет по определению, decode бросил бы ошибку.
       if (status == 204) return ApiSuccess(status, null);
       try {

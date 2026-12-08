@@ -102,7 +102,7 @@ class HttpWorkoutRepository implements WorkoutRepository {
   @override
   Future<Result<void>> delete(String id) async {
     switch (await _api.delete(_path(id))) {
-      // 204 без тела: декодировать нечего, успех — это сам статус.
+      // Только 204 без тела (статус сверяет ApiClient): 200 с «{}» — не успех.
       case ApiSuccess():
         return const Ok(null);
       case final ApiFailure failure:
@@ -172,9 +172,14 @@ final _apiDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
 DateTime parseApiDate(String value) {
   final match = _apiDate.firstMatch(value);
   if (match == null) throw FormatException('date: $value');
-  return DateTime(
-    int.parse(match[1]!),
-    int.parse(match[2]!),
-    int.parse(match[3]!),
-  );
+  final year = int.parse(match[1]!);
+  final month = int.parse(match[2]!);
+  final day = int.parse(match[3]!);
+  final date = DateTime(year, month, day);
+  // DateTime молча нормализует 2026-02-31 в 3 марта: такого дня нет, и
+  // ответ с ним — ошибка, а не другая дата.
+  if (date.year != year || date.month != month || date.day != day) {
+    throw FormatException('date: $value');
+  }
+  return date;
 }
