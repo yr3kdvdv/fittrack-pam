@@ -16,6 +16,7 @@ import 'data/profile_repository.dart';
 import 'data/workout_repository.dart';
 import 'models/exercises_model.dart';
 import 'models/profile_model.dart';
+import 'models/workout_list_model.dart';
 import 'models/workouts_model.dart';
 import 'router.dart';
 import 'theme.dart';
@@ -80,19 +81,26 @@ class FitTrackProviders extends StatefulWidget {
 
 /// Модели одной сессии.
 class _SessionModels {
-  _SessionModels(this.workouts, this.exercises, this.profile);
+  _SessionModels(this.workouts, this.list, this.exercises, this.profile);
 
+  /// Весь дневник: badge, статистика, профиль, форма.
   final WorkoutsModel workouts;
+
+  /// Видимые страницы дневника с серверным поиском.
+  final WorkoutListModel list;
   final ExercisesModel exercises;
   final ProfileModel profile;
 
   void load() {
     workouts.load();
+    list.load();
     exercises.load();
     profile.load();
   }
 
   void dispose() {
+    // Список подписан на дневник: отписывается первым.
+    list.dispose();
     workouts.dispose();
     exercises.dispose();
     profile.dispose();
@@ -112,8 +120,10 @@ class _FitTrackProvidersState extends State<FitTrackProviders> {
   }
 
   _SessionModels _createModels() {
+    final workouts = WorkoutsModel(widget.workouts);
     final models = _SessionModels(
-      WorkoutsModel(widget.workouts),
+      workouts,
+      WorkoutListModel(widget.workouts, workouts),
       ExercisesModel(widget.exercises),
       ProfileModel(widget.profile),
     );
@@ -149,6 +159,7 @@ class _FitTrackProvidersState extends State<FitTrackProviders> {
         // Provider; при смене сессии подписанные экраны получат новые.
         ChangeNotifierProvider<AuthSession>.value(value: widget.session),
         ChangeNotifierProvider<WorkoutsModel>.value(value: _models.workouts),
+        ChangeNotifierProvider<WorkoutListModel>.value(value: _models.list),
         ChangeNotifierProvider<ExercisesModel>.value(value: _models.exercises),
         ChangeNotifierProvider<ProfileModel>.value(value: _models.profile),
       ],

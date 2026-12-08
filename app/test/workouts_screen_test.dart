@@ -91,9 +91,14 @@ void main() {
     useNarrowScreenWithKeyboard(tester);
     await pumpScreen(tester, const WorkoutsScreen());
 
+    // У SearchBar тоже есть Scrollable: прокручиваем именно список.
     await tester.scrollUntilVisible(
       find.text(formatLongDate(mockSessions.last.date)),
       200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
     );
 
     expect(tester.takeException(), isNull);

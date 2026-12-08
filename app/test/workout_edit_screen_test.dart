@@ -435,6 +435,10 @@ void main() {
     // Кнопка выключена, пока запрос в пути.
     await tester.tap(button, warnIfMissed: false);
     await tester.pumpAndSettle();
+    // После сохранения список тихо перезапрашивает первую страницу: ждём
+    // конца этой задержки, иначе тест завершится с ожидающим таймером.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
 
     expect(workoutsModel(tester).count, mockSessions.length + 1);
     expect(find.byType(WorkoutEditScreen), findsNothing);

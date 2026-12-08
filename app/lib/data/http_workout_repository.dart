@@ -13,32 +13,70 @@ class HttpWorkoutRepository implements WorkoutRepository {
   final ApiClient _api;
 
   static const _notFound = 'Тренировка не существует';
+
+  /// Наибольшая страница, которую разрешает сервер.
   static const _pageLimit = 100;
 
+  /// Размер страницы сервера по умолчанию.
+  static const defaultPageSize = 20;
+
   @override
-  Future<Result<List<WorkoutSession>>> fetchAll() async {
+  Future<Result<List<WorkoutSession>>> fetchAll({
+    int? page,
+    int? limit,
+    String? search,
+  }) async {
+    final term = search?.trim() ?? '';
+    if (page != null) {
+      // Одна страница для списка дневника: её размер выбирает экран.
+      final result = await _page(page, limit ?? defaultPageSize, term);
+      return switch (result) {
+        Ok(:final value) => Ok(value.$1),
+        Err(:final msg) => Err(msg),
+      };
+    }
     // Весь дневник: статистика, badge и профиль считают по всем
     // тренировкам, поэтому собираем все страницы сервера.
     final all = <WorkoutSession>[];
-    for (var page = 1; ; page++) {
-      final response = await _api.get(
-        '/workout-sessions',
-        query: {'page': '$page', 'limit': '$_pageLimit'},
-      );
-      switch (response) {
-        case ApiFailure():
-          return Err(describeFailure(response, notFound: _notFound));
-        case ApiSuccess(:final body):
-          try {
-            final json = readObject(body);
-            final items = readList(json, 'items');
-            all.addAll(items.map((item) => sessionFromJson(readObject(item))));
-            final total = readInt(json, 'total');
-            if (items.isEmpty || all.length >= total) return Ok(all);
-          } on FormatException {
-            return const Err(_invalid);
-          }
+    for (var next = 1; ; next++) {
+      switch (await _page(next, _pageLimit, term)) {
+        case Err(:final msg):
+          return Err(msg);
+        case Ok(value: (final items, final total)):
+          all.addAll(items);
+          if (items.isEmpty || all.length >= total) return Ok(all);
       }
+    }
+  }
+
+  /// Одна страница: тренировки и `total` всех совпадений на сервере.
+  Future<Result<(List<WorkoutSession>, int)>> _page(
+    int page,
+    int limit,
+    String search,
+  ) async {
+    final response = await _api.get(
+      '/workout-sessions',
+      query: {
+        'page': '$page',
+        'limit': '$limit',
+        if (search.isNotEmpty) 'search': search,
+      },
+    );
+    switch (response) {
+      case final ApiFailure failure:
+        return Err(describeFailure(failure, notFound: _notFound));
+      case ApiSuccess(:final body):
+        try {
+          final json = readObject(body);
+          final items = [
+            for (final item in readList(json, 'items'))
+              sessionFromJson(readObject(item)),
+          ];
+          return Ok((items, readInt(json, 'total')));
+        } on FormatException {
+          return const Err(_invalid);
+        }
     }
   }
 

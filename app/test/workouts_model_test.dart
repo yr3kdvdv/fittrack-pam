@@ -25,7 +25,11 @@ class _ControlledRepository implements WorkoutRepository {
   final stored = <WorkoutSession>[];
 
   @override
-  Future<Result<List<WorkoutSession>>> fetchAll() {
+  Future<Result<List<WorkoutSession>>> fetchAll({
+    int? page,
+    int? limit,
+    String? search,
+  }) {
     final completer = Completer<Result<List<WorkoutSession>>>();
     fetches.add(completer);
     return completer.future;

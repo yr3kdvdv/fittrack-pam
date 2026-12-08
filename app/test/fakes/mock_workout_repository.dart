@@ -20,13 +20,49 @@ class MockWorkoutRepository implements WorkoutRepository {
 
   static const _errNotFound = 'Тренировка не существует';
 
+  /// Параметры каждого fetchAll — тесты проверяют, что ушло «на сервер».
+  final requests = <({int? page, int? limit, String? search})>[];
+
   @override
-  Future<Result<List<WorkoutSession>>> fetchAll() async {
+  Future<Result<List<WorkoutSession>>> fetchAll({
+    int? page,
+    int? limit,
+    String? search,
+  }) async {
+    requests.add((page: page, limit: limit, search: search));
     if (await _network.requestFails()) {
       return const Err(MockNetwork.errorMessage);
     }
-    // Копия: внутренний список не отдаётся из рук.
-    return Ok(List.of(_sessions));
+    final term = search?.trim().toLowerCase() ?? '';
+    // Без страницы и поиска — как на L4: копия всего списка.
+    if (page == null && term.isEmpty) return Ok(List.of(_sessions));
+
+    // Как сервер: совпадение в заметке или названии упражнения без учёта
+    // регистра, сначала новые (при равной дате — позже созданная выше).
+    final order = {for (var i = 0; i < _sessions.length; i++) _sessions[i]: i};
+    final matches =
+        _sessions.where((s) => term.isEmpty || _matches(s, term)).toList()
+          ..sort((a, b) {
+            final byDate = b.date.compareTo(a.date);
+            return byDate != 0 ? byDate : order[b]!.compareTo(order[a]!);
+          });
+    if (page == null) return Ok(matches);
+    final size = limit ?? 20;
+    return Ok(matches.skip((page - 1) * size).take(size).toList());
+  }
+
+  static bool _matches(WorkoutSession session, String term) {
+    if (session.notes.toLowerCase().contains(term)) return true;
+    return session.exerciseIds.any(
+      (id) =>
+          mockExercises
+              .where((e) => e.id == id)
+              .firstOrNull
+              ?.name
+              .toLowerCase()
+              .contains(term) ??
+          false,
+    );
   }
 
   @override
